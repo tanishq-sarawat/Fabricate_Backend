@@ -19,13 +19,13 @@ import java.util.Map;
 public class JwtUtil {
     public final SecretKey key;
 
-    public JwtUtil(@Value("U3VwZXJTZWNyZXRLZXlGb3JNYXN0ZXJCYXNlNjRFbmNvZGluZ1NoYTI1Ng==") String secretKeyBase64) {
+    public JwtUtil(@Value("${jwt.secret}") String secretKeyBase64) {
         byte[] keyBytes = Decoders.BASE64.decode(secretKeyBase64);
         this.key = Keys.hmacShaKeyFor(keyBytes);
     }
-    private final long expiration = 1000 * 60 * 60 * 24;
+    private final long expiration = Long.parseLong(System.getProperty("jwt.expiration","86400000"));
 
-    public String generateToken(String email,Role role) {
+    public String generateToken(String email, Role role) {
         Map<String,Object> claims = new HashMap<>();
         claims.put("role",role.name());
 
