@@ -7,6 +7,8 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -31,4 +33,16 @@ public class Manufacturer {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "capabilities_data",columnDefinition = "jsonb")
     Map<String,Object> capabilitiesData;
+
+    @OneToMany(mappedBy = "manufacturer", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    List<Inquiry> inquiries = new ArrayList<>();
+
+    public void addInquiry(Inquiry inquiry) {
+        if (this.inquiries == null) {
+            this.inquiries = new ArrayList<>();
+        }
+        this.inquiries.add(inquiry);
+        inquiry.setManufacturer(this);
+    }
 }

@@ -1,7 +1,9 @@
 package com.fabricate.modules.marketplace.controller;
 
 import com.fabricate.core.config.JwtRequestFilter;
+import com.fabricate.modules.marketplace.dto.InquiryDto;
 import com.fabricate.modules.marketplace.dto.searchDto;
+import com.fabricate.modules.marketplace.model.Inquiry;
 import com.fabricate.modules.marketplace.model.Manufacturer;
 import com.fabricate.modules.marketplace.repository.ManufacturerRepository;
 import com.fabricate.modules.marketplace.service.MarketplaceService;
@@ -46,6 +48,18 @@ public class ManufaturerController {
     @PreAuthorize("hasRole('BRAND')")
     public ResponseEntity<List<Manufacturer>> getAll() {
         return ResponseEntity.ok(manufacturerRepository.findAll());
+    }
+
+    @PostMapping("/{manufacturerId}/inquiries")
+    @PreAuthorize("hasRole('BRAND')")
+    public ResponseEntity<Inquiry> createInquiry(@PathVariable Long manufacturerId, @RequestBody InquiryDto inquiryDto) {
+        return marketplaceService.addInquiry(manufacturerId, inquiryDto);
+    }
+
+    @GetMapping("/inquiries")
+    @PreAuthorize("hasRole('MANUFACTURER')")
+    public ResponseEntity<List<Inquiry>> getMyInquiries(Principal principal) {
+        return marketplaceService.getInquiriesByManufacturerEmail(principal.getName());
     }
 
 }

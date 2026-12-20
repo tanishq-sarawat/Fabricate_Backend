@@ -5,6 +5,8 @@ import com.fabricate.modules.identity.repository.IdentityRepository;
 import com.fabricate.modules.marketplace.model.Manufacturer;
 import com.fabricate.modules.marketplace.repository.ManufacturerRepository;
 import com.fabricate.modules.marketplace.service.MarketplaceService;
+import com.fabricate.modules.notification.model.NotificationSection;
+import com.fabricate.modules.notification.service.NotificationService;
 import com.fabricate.modules.sourcing.model.Quote;
 import com.fabricate.modules.sourcing.model.QuoteStatus;
 import com.fabricate.modules.sourcing.model.RFQ;
@@ -29,6 +31,10 @@ public class SourcingServiceImpl implements SourcingService {
    private IdentityRepository identityRepository;
     @Autowired
     private MarketplaceService marketplaceService;
+    @Autowired
+    private ManufacturerRepository manufacturerRepository;
+    @Autowired
+    private NotificationService notificationService;
 
 
     @Override
@@ -41,6 +47,7 @@ public class SourcingServiceImpl implements SourcingService {
             if(Brand.isPresent()) {
                 rfq.setBrand(Brand.get());
                 rfqRepository.save(rfq);
+                notifyManufacturersOfNewRfq(rfq, Brand.get().getId());
                 return rfq;
             }
             else {
@@ -57,6 +64,13 @@ public class SourcingServiceImpl implements SourcingService {
             quote.setRfq(find.get());
             quote.setQuoteStatus(QuoteStatus.PENDING);
             quoteRepository.save(quote);
+            notifySafely(() -> notificationService.createNotification(
+                    find.get().getBrand(),
+                    NotificationSection.SOURCING,
+                    "New Quote Received",
+                    "Quote of $" + quote.getPriceperUnit() + "/unit submitted for \"" + find.get().getTitle() + "\"",
+                    "/app/sourcing"
+            ));
             return quote;
         }
         else {
@@ -92,6 +106,38 @@ public class SourcingServiceImpl implements SourcingService {
             quote.setQuoteStatus(QuoteStatus.DECLINED);
         }
         quoteRepository.save(quote);
+        if (quote.getManufacturer() != null && quote.getManufacturer().getIdentity() != null) {
+            String rfqTitle = quote.getRfq() != null ? quote.getRfq().getTitle() : "an RFQ";
+            notifySafely(() -> notificationService.createNotification(
+                    quote.getManufacturer().getIdentity(),
+                    NotificationSection.SOURCING,
+                    "Quote " + status,
+                    "Your quote for \"" + rfqTitle + "\" was " + status.toLowerCase(),
+                    "/app/sourcing"
+            ));
+        }
         return quote;
+    }
+
+    private void notifyManufacturersOfNewRfq(RFQ rfq, Integer brandIdentityId) {
+        manufacturerRepository.findAll().stream()
+                .map(Manufacturer::getIdentity)
+                .filter(id -> id != null && !id.getId().equals(brandIdentityId))
+                .distinct()
+                .forEach(recipient -> notifySafely(() -> notificationService.createNotification(
+                        recipient,
+                        NotificationSection.SOURCING,
+                        "New Open RFQ",
+                        "\"" + rfq.getTitle() + "\" (" + rfq.getTargetQuantity() + " units) is open for quotes",
+                        "/app/sourcing"
+                )));
+    }
+
+    private void notifySafely(Runnable action) {
+        try {
+            action.run();
+        } catch (Exception ignored) {
+            // Keep core sourcing flow resilient if notification dispatch fails
+        }
     }
 }

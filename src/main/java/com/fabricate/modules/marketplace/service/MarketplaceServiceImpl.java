@@ -4,8 +4,12 @@ import com.fabricate.modules.identity.model.Identity;
 import com.fabricate.modules.identity.repository.IdentityRepository;
 import com.fabricate.modules.identity.service.IdentityService;
 import com.fabricate.modules.identity.service.IdentityServiceImpl;
+import com.fabricate.modules.marketplace.dto.InquiryDto;
+import com.fabricate.modules.marketplace.model.Inquiry;
 import com.fabricate.modules.marketplace.model.Manufacturer;
 import com.fabricate.modules.marketplace.repository.ManufacturerRepository;
+import com.fabricate.modules.notification.model.NotificationSection;
+import com.fabricate.modules.notification.service.NotificationService;
 import lombok.Setter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -27,6 +31,8 @@ public class MarketplaceServiceImpl implements MarketplaceService {
     private IdentityService identityService;
     @Autowired
     private IdentityRepository identityRepository;
+    @Autowired
+    private NotificationService notificationService;
 
 
     @Override
@@ -36,6 +42,18 @@ public class MarketplaceServiceImpl implements MarketplaceService {
         identity.ifPresent(manufacturer::setIdentity);
         System.out.println(manufacturer.getIdentity());
         manufacturerRepository.save(manufacturer);
+        identity.ifPresent(id -> {
+            try {
+                notificationService.createNotification(
+                        id,
+                        NotificationSection.FACILITY,
+                        "Facility Profile Live",
+                        "\"" + manufacturer.getFactoryname() + "\" is now registered on the Fabricate network.",
+                        "/app/register-facility"
+                );
+            } catch (Exception ignored) {
+            }
+        });
         return new ResponseEntity<>(manufacturer, HttpStatus.OK);
 
     }
@@ -56,5 +74,50 @@ public class MarketplaceServiceImpl implements MarketplaceService {
                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Identity not found"));
         }
         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Identity not found");
+    }
+
+    @Override
+    @Transactional
+    public ResponseEntity<Inquiry> addInquiry(Long manufacturerId, InquiryDto inquiryDto) {
+        if (inquiryDto == null || inquiryDto.getSubject() == null || inquiryDto.getSubject().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inquiry subject is required");
+        }
+        String subject = inquiryDto.getSubject().trim();
+        if (subject.length() > 250) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inquiry subject must not exceed 250 characters");
+        }
+
+        Manufacturer manufacturer = manufacturerRepository.findById(manufacturerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Manufacturer not found"));
+
+        Inquiry inquiry = Inquiry.builder()
+                .subject(subject)
+                .message(inquiryDto.getMessage())
+                .build();
+
+        manufacturer.addInquiry(inquiry);
+        manufacturerRepository.save(manufacturer);
+
+        if (manufacturer.getIdentity() != null) {
+            try {
+                notificationService.createNotification(
+                        manufacturer.getIdentity(),
+                        NotificationSection.INQUIRIES,
+                        "New Brand Inquiry",
+                        subject,
+                        "/app/inquiries"
+                );
+            } catch (Exception ignored) {
+            }
+        }
+
+        return new ResponseEntity<>(inquiry, HttpStatus.CREATED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<Inquiry>> getInquiriesByManufacturerEmail(String email) {
+        Manufacturer manufacturer = getbyEmail(email);
+        return ResponseEntity.ok(manufacturer.getInquiries());
     }
 }
